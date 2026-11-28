@@ -317,6 +317,48 @@ module Vehicles
 
     # 고시 Art. 5(1): 998-999 is the 긴급자동차 (police, fire) range from
     # 2021-11-01; buses, goods and special vehicles stop at 997.
+    # Brazil (dataset plates/br-verification). The Mercosul shape LLLNLNN is
+    # shared by six series; the fifth character A-J is the conversion
+    # alphabet (Res. CONTRAN 969/2022 Anexo II), so only an A-J plate can
+    # reach the two converted series. Made-up serials; ABC1C34 is the
+    # instrument's own worked example.
+    BRAZIL_CONVERTED = %w[br-mercosul-converted-2018 br-mercosul-motorcycle-converted-2018].freeze
+
+    def test_brazil_fifth_character_gates_the_converted_series
+      converted = Vehicles.plate("ABC1C34", jurisdiction: :br).series.map(&:id)
+
+      assert_includes converted, "br-mercosul-standard-2018"
+      BRAZIL_CONVERTED.each { |id| assert_includes converted, id }
+
+      native_only = Vehicles.plate("ABC1K34", jurisdiction: :br).series.map(&:id)
+
+      assert_includes native_only, "br-mercosul-standard-2018"
+      BRAZIL_CONVERTED.each { |id| refute_includes native_only, id }
+    end
+
+    def test_brazil_old_grey_plate_is_its_own_shape
+      ["ABC-1234", "ABC1234", "abc 1234"].each do |typed|
+        ids = Vehicles.plate(typed, jurisdiction: :br).series.map(&:id)
+
+        assert_includes ids, "br-pnu-standard-1990", typed
+        refute(ids.any? { |id| id.start_with?("br-mercosul") }, typed)
+      end
+      assert_equal "ABC-1234", Vehicles.plate("ABC1234", jurisdiction: :br).formatted
+    end
+
+    def test_brazil_two_letter_plates_and_their_struck_pairs
+      assert_equal ["br-two-letter-1970"], Vehicles.plate("AB-1234", jurisdiction: :br).series.map(&:id)
+      assert_equal ["br-two-letter-motorcycle-1971"], Vehicles.plate("AB123", jurisdiction: :br).series.map(&:id)
+
+      # Decreto 82.925/1978 Anexo V strikes CU, KU and QU from the pairs.
+      %w[CU1234 KU1234 QU1234].each do |typed|
+        match = Vehicles.plate(typed, jurisdiction: :br)
+
+        refute_predicate match, :valid?, typed
+        assert_equal ["br-two-letter-1970"], match.near_misses.map(&:id), typed
+      end
+    end
+
     def test_korea_emergency_range_is_its_own_series
       assert_includes kr_ids("9981234"), "kr-emergency-2021"
       assert_includes kr_ids("9991234"), "kr-emergency-2021"

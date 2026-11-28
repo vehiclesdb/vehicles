@@ -189,6 +189,59 @@ module Vehicles
       assert_equal "Wien", table["codes"].find { |r| r["code"] == "W" }["land"]
       assert_nil Plates.decode_table("no-such-table")
     end
+    # Brazil's four decode tables (dataset plates/br-verification).
+    def test_brazil_conversion_table_round_trips_the_worked_example
+      rows = Plates.decode_table("br-mercosul-conversion")["rows"]
+      to_letter = rows.to_h { |r| [r["old_digit"], r["new_letter"]] }
+
+      assert_equal ("0".."9").to_a, to_letter.keys
+      assert_equal ("A".."J").to_a, to_letter.values
+
+      converted = +"ABC1234"
+      converted[4] = to_letter.fetch(converted[4])
+
+      assert_equal "ABC1C34", converted
+
+      restored = converted.dup
+      restored[4] = to_letter.key(restored[4])
+
+      assert_equal "ABC1234", restored
+    end
+
+    def test_brazil_letter_ranges_decode_the_state_of_first_registration
+      ranges = Plates.decode_table("br-uf-letter-ranges")["ranges"]
+      state = ->(letters) { ranges.find { |r| letters.between?(r["from"], r["to"]) }&.fetch("uf") }
+
+      assert_equal "PR", state.call("ABC") # AAA-BEZ, Detran-PR: granted 20 Feb 1990
+      assert_equal "PR", state.call("SEA") # SDP-SFO, a native Mercosul block (Detran-PR 2022)
+      assert_equal "SP", state.call("FAA") # BFA-GKI
+    end
+
+    def test_brazil_letter_ranges_are_disjoint_and_sourced
+      ranges = Plates.decode_table("br-uf-letter-ranges")["ranges"]
+
+      assert_equal 27, ranges.map { |r| r["uf"] }.uniq.size
+      ranges.sort_by { |r| r["from"] }.each_cons(2) do |a, b|
+        assert_operator a["to"], :<, b["from"], "#{a["from"]}-#{a["to"]} overlaps #{b["from"]}"
+      end
+      ranges.each { |r| refute_nil r["evidence"] && r["source"], r["from"] }
+    end
+
+    def test_brazil_licensing_calendar_covers_every_final_digit_once
+      rows = Plates.decode_table("br-licensing-calendar")["rows"]
+      digits = rows.flat_map { |r| r["final_digits"] }
+
+      assert_equal ("0".."9").to_a, digits.sort
+      assert_equal 12, rows.find { |r| r["final_digits"].include?("0") }["latest_month"]
+    end
+
+    def test_brazil_categories_mercosul_era_is_character_colour
+      mercosul = Plates.decode_table("br-plate-categories")["eras"].find { |e| e["era"] == "mercosul" }
+
+      assert_equal 7, mercosul["rows"].size
+      assert_equal "Vermelha", mercosul["rows"].find { |r| r["class"] == "taxi" }["characters"]
+    end
+
     # India's registering-authority table (dataset plates/in-verification):
     # one row per office code, each with its own source and evidence tier.
     def test_india_rto_codes_decode_sample_offices
