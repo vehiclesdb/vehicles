@@ -309,5 +309,55 @@ module Vehicles
       assert_equal "ru-standard-1994", ru.best.id
       assert_equal "A 123 BC 77", ru.formatted
     end
+
+    # Korea (verified 2026-11-28, vehiclesdb#443). Korean regexes match the
+    # DIGIT SKELETON (the hangul syllable is elided), so these assert which
+    # series a skeleton reaches, never which one `best` picks.
+    def kr_ids(typed) = Vehicles.plate(typed, jurisdiction: :kr).series.map(&:id)
+
+    # 고시 Art. 5(1): 998-999 is the 긴급자동차 (police, fire) range from
+    # 2021-11-01; buses, goods and special vehicles stop at 997.
+    def test_korea_emergency_range_is_its_own_series
+      assert_includes kr_ids("9981234"), "kr-emergency-2021"
+      assert_includes kr_ids("9991234"), "kr-emergency-2021"
+      refute_includes kr_ids("9981234"), "kr-noncommercial-8-heavy-film"
+
+      assert_includes kr_ids("9971234"), "kr-noncommercial-8-heavy-film"
+      refute_includes kr_ids("9971234"), "kr-emergency-2021"
+    end
+
+    # 건설기계관리법 시행규칙 별표 2 (2022-11-26): "0" + type 01-27 + serial;
+    # no car class code starts with 0 in three digits.
+    def test_korea_construction_machinery_leading_zero
+      assert_includes kr_ids("0124568"), "kr-construction-machinery-2022"
+      refute_includes kr_ids("0124568"), "kr-noncommercial-8-film"
+      refute_includes kr_ids("0284568"), "kr-construction-machinery-2022", "type 28 is not issued"
+      refute_includes kr_ids("1234568"), "kr-construction-machinery-2022"
+    end
+
+    # 고시 Art. 5(2) (2026-03-20): vehicle-type digit 1-9, then the use
+    # syllable and a use digit 1-9 — a 0 in either place is not issued.
+    def test_korea_2026_motorcycle_digits_exclude_zero
+      assert_includes kr_ids("112345"), "kr-motorcycle-2026"
+      refute_includes kr_ids("102345"), "kr-motorcycle-2026"
+      refute_includes kr_ids("012345"), "kr-motorcycle-2026"
+    end
+
+    # 제2025-121호 (Annexes 9 and 10, from 2025-12-16): the 11-days-or-more
+    # temporary number went from four digits to five; both forms are series.
+    def test_korea_temporary_plates_four_and_five_digits
+      four = kr_ids("0123")
+
+      assert_includes four, "kr-temporary-long-4digit"
+      assert_includes four, "kr-temporary-short-plate-4digit"
+      refute_includes four, "kr-temporary-long"
+
+      five = kr_ids("01234")
+
+      assert_includes five, "kr-temporary-long"
+      assert_includes five, "kr-temporary-short-plate"
+      assert_includes five, "kr-motorcycle-temporary"
+      refute_includes five, "kr-temporary-long-4digit"
+    end
   end
 end
