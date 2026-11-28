@@ -208,7 +208,7 @@ module Vehicles
 
     # India, verified against S.O. 444(E) of 12 June 1989 and its amendments
     # (dataset plates/in-verification). Assertions read the hit SET, not
-    # `best`: the ordinary mark is shared by eleven series that differ only in
+    # `best`: the ordinary mark is shared by eight series that differ only in
     # colour or period, and ranking is out of scope here. "DL 5C A 0068" is the
     # HSRP Order 2018's own specimen; the other serials are made up.
     def test_india_ordinary_mark_follows_the_state_code_notification
@@ -229,6 +229,13 @@ module Vehicles
         refute_includes ids, "in-standard-hsrp-2004", typed
         refute_includes ids, "in-standard-1989", typed
       end
+    end
+
+    # An everyday private plate resolves to the current HSRP series under the
+    # class-then-still-issued ranking (#31): the eight-way colour/period tie
+    # is broken by the data's own order, which puts the standard class first.
+    def test_india_everyday_plate_best_is_the_current_private_series
+      assert_equal "in-standard-hsrp-2004", Vehicles.plate("MH 12 AB 1234", jurisdiction: :in).best.id
     end
 
     def test_india_state_codes_are_scoped_to_each_series_period

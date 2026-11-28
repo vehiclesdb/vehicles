@@ -189,6 +189,36 @@ module Vehicles
       assert_equal "Wien", table["codes"].find { |r| r["code"] == "W" }["land"]
       assert_nil Plates.decode_table("no-such-table")
     end
+    # India's registering-authority table (dataset plates/in-verification):
+    # one row per office code, each with its own source and evidence tier.
+    def test_india_rto_codes_decode_sample_offices
+      table = Plates.decode_table("in-rto-codes")
+      rows = table["offices"].group_by { |r| r["code"] }
+
+      { "MH-12" => /Pune/i, "DL-3" => /SOUTH/i, "KA-05" => /Bengaluru/i,
+        "TG-09" => /Hyderabad/i, "TN-01" => /CHENNAI/i }.each do |code, office|
+        row = rows.fetch(code).first
+
+        assert_match office, row["office"], code
+        assert_equal "official-state", row["evidence"], code
+        assert_match(/\Ahttps?:/, row["source"], code)
+      end
+      tiers = %w[official-state official-central secondary-wikipedia secondary-other]
+
+      assert_empty(table["offices"].reject { |r| tiers.include?(r["evidence"]) })
+      assert_operator table["offices"].size, :>, 1000
+    end
+
+    def test_india_state_codes_are_instrument_evidenced
+      table = Plates.decode_table("in-state-codes")
+      codes = table["codes"].to_h { |r| [r["code"], r] }
+
+      assert_equal "Telangana", codes.fetch("TG")["name"]
+      assert_equal "instrument", codes.fetch("PB")["evidence"]
+      refute codes.key?("PN"), "PN is the 1989 English misprint, not a code"
+      assert_includes table["withdrawn_codes"].map { |r| r["code"] }, "DN"
+    end
+
     def test_gb_year_letters_table
       table = Plates.decode_table("gb-year-letters")
       rows = table["letters"]
