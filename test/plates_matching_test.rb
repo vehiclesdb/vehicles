@@ -206,6 +206,58 @@ module Vehicles
       refute_predicate Vehicles.plate("2247O", jurisdiction: :cn), :strict?
     end
 
+    # India, verified against S.O. 444(E) of 12 June 1989 and its amendments
+    # (dataset plates/in-verification). Assertions read the hit SET, not
+    # `best`: the ordinary mark is shared by eight series that differ only in
+    # colour or period, and ranking is out of scope here. "DL 5C A 0068" is the
+    # HSRP Order 2018's own specimen; the other serials are made up.
+    def test_india_ordinary_mark_follows_the_state_code_notification
+      # Para 2: the first series of an office has NO letter, and the number is
+      # "not more than four figures"; Delhi prints a one-digit office number.
+      ["MH 12 1234", "MH 12 A 68", "MH12AB1234", "DL 5C A 0068", "DL 3C AB 1234"].each do |typed|
+        match = Vehicles.plate(typed, jurisdiction: :in)
+
+        assert_predicate match, :strict?, typed
+        assert_includes match.series.map(&:id), "in-standard-hsrp-2004", typed
+        assert_includes match.series.map(&:id), "in-rent-a-cab-1989", typed
+      end
+      # Para 2 again: series letters exclude I and O; an all-zero number is
+      # not issued; PN is a misprint in the 1989 English text, not a code.
+      ["MH 12 IA 1234", "MH 12 AO 1234", "MH 12 AB 0000", "PN 01 A 1234"].each do |typed|
+        ids = Vehicles.plate(typed, jurisdiction: :in).series.map(&:id)
+
+        refute_includes ids, "in-standard-hsrp-2004", typed
+        refute_includes ids, "in-standard-1989", typed
+      end
+    end
+
+    # An everyday private plate resolves to the current HSRP series under the
+    # class-then-still-issued ranking (#31): the eight-way colour/period tie
+    # is broken by the data's own order, which puts the standard class first.
+    def test_india_everyday_plate_best_is_the_current_private_series
+      assert_equal "in-standard-hsrp-2004", Vehicles.plate("MH 12 AB 1234", jurisdiction: :in).best.id
+    end
+
+    def test_india_state_codes_are_scoped_to_each_series_period
+      # TS was Telangana's code 2014-2024: valid on an HSRP-era plate, never
+      # on a 1989-2002 one. OR (Orissa) is the reverse.
+      ts = Vehicles.plate("TS 09 EA 1234", jurisdiction: :in).series.map(&:id)
+
+      assert_includes ts, "in-standard-hsrp-2004"
+      refute_includes ts, "in-standard-1989"
+      assert_includes Vehicles.plate("OR 02 A 1234", jurisdiction: :in).series.map(&:id), "in-standard-1989"
+      assert_includes Vehicles.plate("TG 09 A 1234", jurisdiction: :in).series.map(&:id), "in-standard-hsrp-2004"
+    end
+
+    def test_india_international_organisation_marks
+      # G.S.R. 682(E), 29 October 2020: IOD on the rule 76(6) side, IOC on
+      # the rule 76(7) side, UN only for United Nations bodies.
+      assert_includes Vehicles.plate("99 IOD 1", jurisdiction: :in).series.map(&:id), "in-io-iod-2020"
+      assert_includes Vehicles.plate("99 IOC 12", jurisdiction: :in).series.map(&:id), "in-io-ioc-2020"
+      assert_includes Vehicles.plate("13 UN 4", jurisdiction: :in).series.map(&:id), "in-un-1995"
+      refute_includes Vehicles.plate("99 IOD 1", jurisdiction: :in).series.map(&:id), "in-diplomatic-cd-1989"
+    end
+
     # Hit ranking (fix/plates-best-ordering-by-class): standard class first,
     # within a class a still-issued series before an ended one, then start,
     # then file order. sort_by is not stable, so ties used to be arbitrary.
